@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comercial Sul — Cosampa</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --surface2: #1c2330; --border: #30363d;
+    --text: #e6edf3; --muted: #7d8590; --accent: #f0a500; --accent2: #1f6feb;
+    --green: #3fb950; --red: #f85149; --orange: #f0a500; --purple: #bc8cff;
+    --corte: #f85149; --religacao: #3fb950; --lignova: #1f6feb; --normal: #bc8cff; --pedido: #f0a500;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; min-height: 100vh; }
+
+  /* NAV */
+  .nav { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px; display: flex; align-items: center; gap: 0; height: 52px; }
+  .nav-brand { font-size: 15px; font-weight: 700; margin-right: 32px; }
+  .nav-brand span { color: var(--accent); }
+  .nav-tab { padding: 0 16px; height: 52px; display: flex; align-items: center; font-size: 13px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.2s, border-color 0.2s; }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+
+  /* PAGES */
+  .page { display: none; padding: 24px; max-width: 1400px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* CONFIG BANNER */
+  .config-banner { background: #1c2330; border: 1px solid #f0a50055; border-radius: 10px; padding: 16px 20px; margin-bottom: 24px; display: flex; align-items: center; gap: 12px; font-size: 13px; }
+  .config-banner.ok { border-color: #3fb95055; }
+  .config-banner input { flex: 1; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 13px; font-family: monospace; }
+  .config-banner button { background: var(--accent); color: #000; border: none; border-radius: 6px; padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+
+  /* UPLOAD */
+  .upload-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+  .upload-card { background: var(--surface); border: 2px dashed var(--border); border-radius: 10px; padding: 24px; flex: 1; min-width: 200px; text-align: center; cursor: pointer; position: relative; transition: border-color 0.2s; }
+  .upload-card:hover { border-color: var(--accent); }
+  .upload-card.loaded { border-color: var(--green); border-style: solid; }
+  .upload-card input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .upload-card p { font-size: 12px; color: var(--muted); }
+  .upload-card .fn { font-size: 12px; color: var(--green); margin-top: 8px; word-break: break-all; }
+
+  .upload-date-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .upload-date-row label { font-size: 13px; color: var(--muted); }
+  .upload-date-row input[type=date] { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); font-size: 13px; }
+
+  .btn-primary { background: var(--accent); color: #000; border: none; border-radius: 8px; padding: 12px 32px; font-size: 14px; font-weight: 700; cursor: pointer; transition: opacity 0.2s; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 16px; font-size: 13px; cursor: pointer; }
+  .btn-secondary:hover { border-color: var(--accent); }
+
+  .status-msg { font-size: 13px; padding: 8px 14px; border-radius: 6px; display: inline-block; }
+  .status-msg.ok { background: #3fb95020; color: var(--green); border: 1px solid #3fb95040; }
+  .status-msg.err { background: #f8514920; color: var(--red); border: 1px solid #f8514940; }
+  .status-msg.info { background: #f0a50020; color: var(--orange); border: 1px solid #f0a50040; }
+
+  /* PAINEL */
+  .painel-header { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  .painel-header h2 { font-size: 18px; font-weight: 700; flex: 1; }
+  .date-selector { display: flex; gap: 8px; flex-wrap: wrap; }
+  .date-btn { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 14px; font-size: 12px; cursor: pointer; color: var(--muted); transition: all 0.15s; }
+  .date-btn:hover { border-color: var(--accent); color: var(--text); }
+  .date-btn.active { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+
+  .section-label { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; margin-top: 28px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 5px; }
+  .kpi-value { font-size: 24px; font-weight: 700; line-height: 1; }
+  .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .kpi.accent .kpi-value { color: var(--accent); }
+  .kpi.green .kpi-value { color: var(--green); }
+  .kpi.red .kpi-value { color: var(--red); }
+  .kpi.blue .kpi-value { color: var(--accent2); }
+  .kpi.purple .kpi-value { color: var(--purple); }
+
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+  .charts-row.three { grid-template-columns: 1fr 1fr 1fr; }
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .chart-card h3 { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.8px; }
+  .chart-card canvas { max-height: 200px; }
+
+  .breakdown-table { width: 100%; border-collapse: collapse; }
+  .breakdown-table th { font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  .breakdown-table td { padding: 9px 10px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .breakdown-table tr:last-child td { border-bottom: none; }
+  .breakdown-table tr:hover td { background: var(--surface2); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; }
+
+  .pct-bar { display: flex; align-items: center; gap: 7px; }
+  .pct-bg { flex: 1; background: var(--border); border-radius: 4px; height: 5px; overflow: hidden; }
+  .pct-fill { height: 100%; border-radius: 4px; }
+
+  /* HISTÓRICO */
+  .historico-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .historico-table th { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; padding: 9px 12px; text-align: left; border-bottom: 2px solid var(--border); }
+  .historico-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .historico-table tr:hover td { background: var(--surface2); }
+
+  .muni-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
+  .muni-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+  .muni-name { font-size: 13px; }
+  .muni-count { font-size: 17px; font-weight: 700; color: var(--accent); }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-state p { margin-top: 8px; font-size: 13px; }
+
+  .ans-ok { color: var(--green); font-weight: 600; }
+  .ans-warn { color: var(--orange); font-weight: 600; }
+  .ans-late { color: var(--red); font-weight: 600; }
+
+  @media (max-width: 768px) {
+    .charts-row, .charts-row.three { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .page { padding: 16px; }
+    .nav { padding: 0 16px; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-brand">Comercial <span>Sul</span></div>
+  <div class="nav-tab active" onclick="showPage('painel', this)">Painel</div>
+  <div class="nav-tab" onclick="showPage('upload', this)">Upload</div>
+  <div class="nav-tab" onclick="showPage('historico', this)">Histórico</div>
+  <div class="nav-tab" onclick="showPage('config', this)">Config</div>
+</nav>
+
+<!-- ===== CONFIG ===== -->
+<div class="page" id="page-config">
+  <div style="max-width:600px; margin-top:8px;">
+    <h2 style="font-size:18px; font-weight:700; margin-bottom:20px;">Configuração</h2>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:24px;">
+      <label style="font-size:13px; color:var(--muted); display:block; margin-bottom:8px;">URL do Apps Script (Web App)</label>
+      <input id="input-url" type="text" placeholder="https://script.google.com/macros/s/SEU_ID/exec"
+        style="width:100%; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:10px 12px; color:var(--text); font-size:13px; font-family:monospace; margin-bottom:12px;">
+      <button class="btn-primary" onclick="salvarConfig()">Salvar</button>
+      <div id="config-status" style="margin-top:12px;"></div>
+    </div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:24px; margin-top:16px;">
+      <h3 style="font-size:14px; font-weight:600; margin-bottom:12px;">Como configurar</h3>
+      <ol style="color:var(--muted); font-size:13px; line-height:2; padding-left:20px;">
+        <li>Abra a planilha no Google Sheets</li>
+        <li>Clique em <strong style="color:var(--text)">Extensões → Apps Script</strong></li>
+        <li>Cole o código do arquivo <code style="color:var(--accent)">apps_script_comercial.js</code></li>
+        <li>Clique em <strong style="color:var(--text)">Implantar → Nova implantação</strong></li>
+        <li>Tipo: <strong style="color:var(--text)">App da Web</strong> | Executar como: <strong style="color:var(--text)">Eu</strong> | Acesso: <strong style="color:var(--text)">Qualquer pessoa</strong></li>
+        <li>Copie a URL gerada e cole acima</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<!-- ===== UPLOAD ===== -->
+<div class="page" id="page-upload">
+  <h2 style="font-size:18px; font-weight:700; margin-bottom:20px;">Upload de dados</h2>
+
+  <div id="upload-url-warn" class="config-banner" style="display:none;">
+    ⚠️ Configure a URL do Apps Script primeiro na aba <strong>Config</strong> antes de fazer upload.
+  </div>
+
+  <div class="upload-date-row">
+    <label>Data de referência dos arquivos:</label>
+    <input type="date" id="upload-date">
+    <span style="font-size:12px; color:var(--muted)">← data do export, não de hoje</span>
+  </div>
+
+  <div class="upload-row">
+    <div class="upload-card" id="card-carteira">
+      <input type="file" accept=".xlsx,.xlsm,.xls" id="file-carteira" onchange="onFile('carteira', this)">
+      <div style="font-size:28px; margin-bottom:10px;">📋</div>
+      <h3>Carteira</h3>
+      <p>Export com ordens em campo e pendentes</p>
+      <div class="fn" id="fn-carteira" style="display:none"></div>
+    </div>
+    <div class="upload-card" id="card-execucao">
+      <input type="file" accept=".xlsx,.xlsm,.xls" id="file-execucao" onchange="onFile('execucao', this)">
+      <div style="font-size:28px; margin-bottom:10px;">✅</div>
+      <h3>Execução</h3>
+      <p>Export com serviços executados</p>
+      <div class="fn" id="fn-execucao" style="display:none"></div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+    <button class="btn-primary" id="btn-enviar" onclick="enviarDados()" disabled>Processar e salvar →</button>
+    <div id="upload-status"></div>
+  </div>
+</div>
+
+<!-- ===== PAINEL ===== -->
+<div class="page active" id="page-painel">
+  <div class="painel-header">
+    <h2>Painel operacional</h2>
+    <div class="date-selector" id="date-selector"></div>
+    <button class="btn-secondary" onclick="carregarDados()">↺ Atualizar</button>
+  </div>
+
+  <div id="painel-content">
+    <div class="empty-state">
+      <div style="font-size:40px;">📊</div>
+      <p>Carregando dados…</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== HISTÓRICO ===== -->
+<div class="page" id="page-historico">
+  <h2 style="font-size:18px; font-weight:700; margin-bottom:20px;">Histórico</h2>
+  <div id="historico-content">
+    <div class="empty-state"><div style="font-size:40px;">📅</div><p>Carregando histórico…</p></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// CONFIG
+// ============================================================
+const TIPOS = ['Cortes/Recortes:', 'Cortes a pedido:', 'Religação:', 'Ligação Nova:', 'Normalização:'];
+const TIPO_COLORS = {
+  'Cortes/Recortes:': '#f85149', 'Cortes a pedido:': '#f0a500',
+  'Religação:': '#3fb950', 'Ligação Nova:': '#1f6feb', 'Normalização:': '#bc8cff'
+};
+
+let APPS_URL = localStorage.getItem('comercial_apps_url') || 'https://script.google.com/macros/s/AKfycbyrDMl8k3kQuDblk5mNWgG0aQaSTqCS-2-Stt3C7huU97TA4EBCWpO7FR5AdoUn3RdFdg/exec';
+let allCarteira = [], allExecucao = [];
+let selectedDate = null;
+let charts = {};
+
+// ============================================================
+// INIT
+// ============================================================
+window.onload = () => {
+  // Pre-fill today's date
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('upload-date').value = today;
+  document.getElementById('input-url').value = APPS_URL;
+
+  if (APPS_URL) {
+    carregarDados();
+  } else {
+    document.getElementById('painel-content').innerHTML = `
+      <div class="empty-state">
+        <div style="font-size:40px;">⚙️</div>
+        <p>Configure a URL do Apps Script na aba <strong>Config</strong> para começar.</p>
+      </div>`;
+  }
+};
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function showPage(name, tab) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  tab.classList.add('active');
+
+  if (name === 'historico' && APPS_URL) buildHistorico();
+  if (name === 'upload') {
+    document.getElementById('upload-url-warn').style.display = APPS_URL ? 'none' : 'flex';
+  }
+}
+
+// ============================================================
+// CONFIG
+// ============================================================
+function salvarConfig() {
+  const url = document.getElementById('input-url').value.trim();
+  if (!url.startsWith('https://script.google.com')) {
+    setStatus('config-status', 'URL inválida — deve começar com https://script.google.com', 'err');
+    return;
+  }
+  APPS_URL = url;
+  localStorage.setItem('comercial_apps_url', url);
+  setStatus('config-status', 'URL salva! Carregando dados…', 'ok');
+  setTimeout(() => carregarDados(), 500);
+}
+
+// ============================================================
+// FILE UPLOAD
+// ============================================================
+let filesLoaded = { carteira: null, execucao: null };
+
+function onFile(tipo, input) {
+  const file = input.files[0];
+  if (!file) return;
+  filesLoaded[tipo] = file;
+  document.getElementById('card-' + tipo).classList.add('loaded');
+  const fn = document.getElementById('fn-' + tipo);
+  fn.textContent = file.name;
+  fn.style.display = 'block';
+  checkEnviarBtn();
+}
+
+function checkEnviarBtn() {
+  const date = document.getElementById('upload-date').value;
+  const btn = document.getElementById('btn-enviar');
+  btn.disabled = !(filesLoaded.carteira && filesLoaded.execucao && date && APPS_URL);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('upload-date').addEventListener('change', checkEnviarBtn);
+});
+
+async function enviarDados() {
+  if (!APPS_URL) return;
+  const uploadDate = document.getElementById('upload-date').value;
+  const btn = document.getElementById('btn-enviar');
+  btn.disabled = true;
+  setStatus('upload-status', 'Lendo arquivos…', 'info');
+
+  try {
+    const [wbCart, wbExec] = await Promise.all([
+      readXlsx(filesLoaded.carteira),
+      readXlsx(filesLoaded.execucao)
+    ]);
+
+    const cartRows = findDataSheet(wbCart);
+    const execRows = findDataSheet(wbExec);
+
+    setStatus('upload-status', `Processando ${cartRows.length} carteira + ${execRows.length} execução…`, 'info');
+
+    // Map to lean objects
+    const cartData = cartRows.map(r => ({
+      tipo_servico: (r['TIPO SERVIÇO 2'] || '').trim(),
+      estado: (r['ESTADO TDC 2'] || '').trim(),
+      municipio: (r['Município'] || r['Municipio'] || '').trim(),
+      codigo_tdc: r['Código TdC'] || r['Codigo TdC'] || '',
+      numero_servico: r['Numero de Serviço'] || r['Numero de Servico'] || '',
+      equipe: r['Equipe'] || '',
+      dias_ans: r['DIAS ANS'] !== undefined ? r['DIAS ANS'] : '',
+      prazo_ans: r['PRAZO ANS'] || ''
+    }));
+
+    const execData = execRows.map(r => ({
+      tipo_servico: (r['TIPO SERVIÇO 2'] || r['Tipo SERVIÇO 2'] || '').trim(),
+      resultado: (r['Resultado2'] || r['RESULTADO2'] || '').trim(),
+      municipio: (r['Município'] || r['Municipio'] || '').trim(),
+      codigo_tdc: r['Código TdC'] || r['Codigo TdC'] || '',
+      numero_servico: r['Numero de Serviço'] || r['Numero de Servico'] || '',
+      equipe: r['Recurso/Equipe'] || '',
+      data_execucao: r['Data fim Execução'] || r['Data Lancamento'] || ''
+    }));
+
+    // Send in chunks to avoid payload limits
+    await sendChunked('salvar_carteira', cartData, uploadDate);
+    await sendChunked('salvar_execucao', execData, uploadDate);
+
+    setStatus('upload-status', `✓ Salvo! ${cartData.length} carteira + ${execData.length} execução gravados para ${uploadDate}`, 'ok');
+    btn.disabled = false;
+    setTimeout(() => carregarDados(), 1000);
+
+  } catch(err) {
+    setStatus('upload-status', 'Erro: ' + err.message, 'err');
+    btn.disabled = false;
+  }
+}
+
+async function sendChunked(action, data, uploadDate) {
+  const CHUNK = 500;
+  // First chunk includes the date signal (script will delete existing rows for that date)
+  for (let i = 0; i < data.length; i += CHUNK) {
+    const chunk = data.slice(i, i + CHUNK);
+    const resp = await fetch(APPS_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action, data: chunk, uploadDate }),
+      headers: { 'Content-Type': 'text/plain' } // avoid CORS preflight
+    });
+    const json = await resp.json();
+    if (!json.ok) throw new Error(json.error || 'Erro no servidor');
+  }
+}
+
+// ============================================================
+// LOAD DATA FROM SHEETS
+// ============================================================
+async function carregarDados() {
+  if (!APPS_URL) return;
+  try {
+    const [cartResp, execResp] = await Promise.all([
+      fetch(APPS_URL + '?action=ler_carteira'),
+      fetch(APPS_URL + '?action=ler_execucao')
+    ]);
+    allCarteira = await cartResp.json();
+    allExecucao = await execResp.json();
+
+    // Get available dates
+    const datesCart = [...new Set(allCarteira.map(r => r.data_upload))].filter(Boolean).sort().reverse();
+    const datesExec = [...new Set(allExecucao.map(r => r.data_upload))].filter(Boolean).sort().reverse();
+    const allDates = [...new Set([...datesCart, ...datesExec])].sort().reverse();
+
+    if (allDates.length === 0) {
+      document.getElementById('painel-content').innerHTML = `
+        <div class="empty-state"><div style="font-size:40px;">📤</div><p>Nenhum dado ainda. Faça upload na aba <strong>Upload</strong>.</p></div>`;
+      return;
+    }
+
+    // Build date selector
+    selectedDate = selectedDate && allDates.includes(selectedDate) ? selectedDate : allDates[0];
+    buildDateSelector(allDates);
+    buildPainel();
+
+  } catch(err) {
+    document.getElementById('painel-content').innerHTML =
+      `<div class="empty-state"><div style="font-size:40px;">⚠️</div><p>Erro ao carregar: ${err.message}</p></div>`;
+  }
+}
+
+function buildDateSelector(dates) {
+  const sel = document.getElementById('date-selector');
+  sel.innerHTML = dates.slice(0, 7).map(d => {
+    const label = formatDate(d);
+    return `<div class="date-btn ${d === selectedDate ? 'active' : ''}" onclick="selectDate('${d}')">${label}</div>`;
+  }).join('');
+}
+
+function selectDate(d) {
+  selectedDate = d;
+  document.querySelectorAll('.date-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent === formatDate(d));
+  });
+  buildPainel();
+}
+
+function formatDate(d) {
+  if (!d) return '';
+  const parts = d.split('-');
+  if (parts.length === 3) return `${parts[2]}/${parts[1]}`;
+  return d;
+}
+
+// ============================================================
+// BUILD PAINEL
+// ============================================================
+function buildPainel() {
+  Object.values(charts).forEach(c => { try { c.destroy(); } catch(e) {} });
+  charts = {};
+
+  const cartDia = allCarteira.filter(r => r.data_upload === selectedDate);
+  const execDia = allExecucao.filter(r => r.data_upload === selectedDate);
+
+  const html = `
+    <div style="font-size:12px; color:var(--muted); margin-bottom:20px;">
+      Referência: <strong style="color:var(--text)">${selectedDate}</strong> —
+      ${cartDia.length.toLocaleString('pt-BR')} ordens carteira · ${execDia.length.toLocaleString('pt-BR')} execuções
+    </div>
+
+    <div class="section-label">📋 Carteira</div>
+    <div class="kpi-grid" id="kpi-cart"></div>
+    <div class="charts-row" style="margin-top:12px">
+      <div class="chart-card"><h3>Por tipo</h3><canvas id="chart-cart-tipo"></canvas></div>
+      <div class="chart-card"><h3>Detalhamento</h3><table class="breakdown-table" id="tbl-cart"></table></div>
+    </div>
+
+    <div class="section-label">⏰ Vencendo hoje</div>
+    <div class="kpi-grid" id="kpi-venc"></div>
+    <div class="charts-row" style="margin-top:12px">
+      <div class="chart-card"><h3>Vencendo por tipo</h3><canvas id="chart-venc"></canvas></div>
+      <div class="chart-card"><h3>% de risco por tipo</h3><table class="breakdown-table" id="tbl-venc"></table></div>
+    </div>
+
+    <div class="section-label">⚡ Execução</div>
+    <div class="kpi-grid" id="kpi-exec"></div>
+    <div class="charts-row three" style="margin-top:12px">
+      <div class="chart-card"><h3>Resultado</h3><canvas id="chart-res"></canvas></div>
+      <div class="chart-card"><h3>Produtivos por tipo</h3><canvas id="chart-prod-tipo"></canvas></div>
+      <div class="chart-card"><h3>Eficiência por tipo</h3><table class="breakdown-table" id="tbl-exec"></table></div>
+    </div>
+
+    <div class="section-label">📍 Carteira por município</div>
+    <div class="muni-grid" id="muni-cart"></div>
+
+    <div class="section-label">📍 Execução por município</div>
+    <div class="muni-grid" id="muni-exec"></div>
+  `;
+
+  document.getElementById('painel-content').innerHTML = html;
+
+  // -- CARTEIRA --
+  const emCampo = cartDia.filter(r => r.estado === 'EM CAMPO');
+  const ativas = cartDia.filter(r => !['Anulado','Finalizado','Encerrado'].includes(r.estado));
+  const vencendo = ativas.filter(r => {
+    const d = parseInt(r.dias_ans);
+    return !isNaN(d) && d <= 0;
+  });
+
+  const cCart = countByTipo(ativas, r => r.tipo_servico);
+  const cCampo = countByTipo(emCampo, r => r.tipo_servico);
+  const cVenc = countByTipo(vencendo, r => r.tipo_servico);
+  const totCart = sum(cCart), totCampo = sum(cCampo), totVenc = sum(cVenc);
+
+  document.getElementById('kpi-cart').innerHTML =
+    kpiHTML('Total Carteira', totCart, 'ordens ativas', 'accent') +
+    kpiHTML('Em Campo', totCampo, pct(totCampo,totCart)+'% do total', 'blue') +
+    TIPOS.map(t => kpiHTML(t.replace(':',''), cCart[t], pct(cCart[t],totCart)+'%', '')).join('');
+
+  makeDonut('chart-cart-tipo', TIPOS.map(t=>cCart[t]), TIPOS.map(t=>t.replace(':','')), TIPOS.map(t=>TIPO_COLORS[t]));
+
+  document.getElementById('tbl-cart').innerHTML =
+    `<tr><th>Tipo</th><th>Total</th><th>Campo</th><th>%</th></tr>` +
+    TIPOS.map(t => `<tr>
+      <td><span class="dot" style="background:${TIPO_COLORS[t]}"></span>${t.replace(':','')}</td>
+      <td>${cCart[t]}</td><td>${cCampo[t]}</td>
+      <td><div class="pct-bar"><div class="pct-bg"><div class="pct-fill" style="width:${pct(cCart[t],totCart)}%;background:${TIPO_COLORS[t]}"></div></div><span>${pct(cCart[t],totCart)}%</span></div></td>
+    </tr>`).join('');
+
+  // -- VENCENDO --
+  document.getElementById('kpi-venc').innerHTML =
+    kpiHTML('Vencendo', totVenc, pct(totVenc,totCart)+'% da carteira', 'red') +
+    TIPOS.map(t => {
+      const cls = cVenc[t] > 0 ? 'red' : 'green';
+      return kpiHTML(t.replace(':',''), cVenc[t], '', cls);
+    }).join('');
+
+  makeBar('chart-venc', TIPOS.map(t=>t.replace(':','')), TIPOS.map(t=>cVenc[t]), TIPOS.map(t=>TIPO_COLORS[t]));
+
+  document.getElementById('tbl-venc').innerHTML =
+    `<tr><th>Tipo</th><th>Vencendo</th><th>Risco</th></tr>` +
+    TIPOS.map(t => {
+      const p = pct(cVenc[t], cCart[t]);
+      const cls = p > 20 ? 'ans-late' : p > 10 ? 'ans-warn' : 'ans-ok';
+      return `<tr><td><span class="dot" style="background:${TIPO_COLORS[t]}"></span>${t.replace(':','')}</td><td>${cVenc[t]}</td><td class="${cls}">${p}%</td></tr>`;
+    }).join('');
+
+  // -- EXECUÇÃO --
+  const prod = execDia.filter(r => r.resultado === 'PRODUTIVO');
+  const improd = execDia.filter(r => r.resultado === 'IMPRODUTIVO');
+  const dev = execDia.filter(r => r.resultado === 'DEVOLVIDO');
+  const cProd = countByTipo(prod, r => r.tipo_servico);
+  const cImprod = countByTipo(improd, r => r.tipo_servico);
+  const totExec = execDia.length, totProd = prod.length, totImprod = improd.length;
+
+  document.getElementById('kpi-exec').innerHTML =
+    kpiHTML('Total Executado', totExec, 'registros', 'accent') +
+    kpiHTML('Produtivos', totProd, pct(totProd,totExec)+'% eficiência', 'green') +
+    kpiHTML('Improdutivos', totImprod, pct(totImprod,totExec)+'%', 'red') +
+    kpiHTML('Devolvidos', dev.length, pct(dev.length,totExec)+'%', '') +
+    TIPOS.map(t => kpiHTML(t.replace(':',''), cProd[t], 'produtivos', '')).join('');
+
+  makePie('chart-res', ['Produtivo','Improdutivo','Devolvido'], [totProd,totImprod,dev.length], ['#3fb950','#f85149','#7d8590']);
+  makeDonut('chart-prod-tipo', TIPOS.map(t=>cProd[t]), TIPOS.map(t=>t.replace(':','')), TIPOS.map(t=>TIPO_COLORS[t]));
+
+  document.getElementById('tbl-exec').innerHTML =
+    `<tr><th>Tipo</th><th>Prod.</th><th>Improd.</th><th>Efic.</th></tr>` +
+    TIPOS.map(t => {
+      const tot = (cProd[t]||0) + (cImprod[t]||0);
+      const ef = tot > 0 ? pct(cProd[t],tot) : null;
+      const cls = ef !== null ? (ef >= 80 ? 'ans-ok' : ef >= 60 ? 'ans-warn' : 'ans-late') : '';
+      return `<tr><td><span class="dot" style="background:${TIPO_COLORS[t]}"></span>${t.replace(':','')}</td><td>${cProd[t]}</td><td>${cImprod[t]}</td><td class="${cls}">${ef !== null ? ef+'%' : '—'}</td></tr>`;
+    }).join('');
+
+  // -- MUNICÍPIOS --
+  buildMuni('muni-cart', ativas, 'var(--accent)');
+  buildMuni('muni-exec', execDia, 'var(--green)');
+}
+
+function buildMuni(id, rows, color) {
+  const cnt = {};
+  rows.forEach(r => { const m = r.municipio; if (m) cnt[m] = (cnt[m]||0)+1; });
+  const sorted = Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,30);
+  document.getElementById(id).innerHTML = sorted.length
+    ? sorted.map(([m,c]) => `<div class="muni-card"><span class="muni-name">${m}</span><span class="muni-count" style="color:${color}">${c}</span></div>`).join('')
+    : '<p style="color:var(--muted); font-size:13px;">Sem dados</p>';
+}
+
+// ============================================================
+// HISTÓRICO
+// ============================================================
+function buildHistorico() {
+  if (allCarteira.length === 0 && allExecucao.length === 0) {
+    carregarDados().then(() => buildHistoricoTable());
+    return;
+  }
+  buildHistoricoTable();
+}
+
+function buildHistoricoTable() {
+  const dates = [...new Set([
+    ...allCarteira.map(r => r.data_upload),
+    ...allExecucao.map(r => r.data_upload)
+  ])].filter(Boolean).sort().reverse();
+
+  if (dates.length === 0) {
+    document.getElementById('historico-content').innerHTML =
+      '<div class="empty-state"><div style="font-size:40px;">📅</div><p>Sem histórico ainda.</p></div>';
+    return;
+  }
+
+  const rows = dates.map(d => {
+    const cart = allCarteira.filter(r => r.data_upload === d);
+    const exec = allExecucao.filter(r => r.data_upload === d);
+    const prod = exec.filter(r => r.resultado === 'PRODUTIVO').length;
+    const improd = exec.filter(r => r.resultado === 'IMPRODUTIVO').length;
+    const venc = cart.filter(r => { const x = parseInt(r.dias_ans); return !isNaN(x) && x <= 0; }).length;
+    const efic = exec.length > 0 ? pct(prod, exec.length) : null;
+    return { d, cart: cart.length, exec: exec.length, prod, improd, venc, efic };
+  });
+
+  document.getElementById('historico-content').innerHTML = `
+    <div class="chart-card" style="margin-bottom:20px;">
+      <h3>Carteira × Execução por dia</h3>
+      <canvas id="chart-hist" style="max-height:250px;"></canvas>
+    </div>
+    <div class="chart-card">
+      <table class="historico-table">
+        <tr><th>Data</th><th>Carteira</th><th>Executados</th><th>Produtivos</th><th>Improdutivos</th><th>Vencendo</th><th>Eficiência</th></tr>
+        ${rows.map(r => `<tr>
+          <td style="cursor:pointer; color:var(--accent2)" onclick="goToPainel('${r.d}')">${r.d}</td>
+          <td>${r.cart.toLocaleString('pt-BR')}</td>
+          <td>${r.exec.toLocaleString('pt-BR')}</td>
+          <td style="color:var(--green)">${r.prod.toLocaleString('pt-BR')}</td>
+          <td style="color:var(--red)">${r.improd.toLocaleString('pt-BR')}</td>
+          <td class="${r.venc > 0 ? 'ans-warn' : 'ans-ok'}">${r.venc}</td>
+          <td class="${r.efic !== null ? (r.efic >= 80 ? 'ans-ok' : r.efic >= 60 ? 'ans-warn' : 'ans-late') : ''}">${r.efic !== null ? r.efic+'%' : '—'}</td>
+        </tr>`).join('')}
+      </table>
+    </div>`;
+
+  const labels = rows.map(r => formatDate(r.d)).reverse();
+  const cartData = rows.map(r => r.cart).reverse();
+  const execData = rows.map(r => r.exec).reverse();
+
+  charts['hist'] = new Chart(document.getElementById('chart-hist').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Carteira', data: cartData, borderColor: '#f0a500', backgroundColor: '#f0a50020', tension: 0.3, fill: true },
+        { label: 'Executados', data: execData, borderColor: '#3fb950', backgroundColor: '#3fb95020', tension: 0.3, fill: true }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { labels: { color: '#7d8590' } } },
+      scales: {
+        x: { ticks: { color: '#7d8590' }, grid: { color: '#30363d' } },
+        y: { ticks: { color: '#7d8590' }, grid: { color: '#30363d' } }
+      }
+    }
+  });
+}
+
+function goToPainel(date) {
+  selectedDate = date;
+  showPage('painel', document.querySelectorAll('.nav-tab')[0]);
+  buildPainel();
+}
+
+// ============================================================
+// XLSX HELPERS
+// ============================================================
+async function readXlsx(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => {
+      try { res(XLSX.read(e.target.result, { type: 'array', cellDates: true })); }
+      catch(err) { rej(err); }
+    };
+    r.onerror = rej;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+function findDataSheet(wb) {
+  let best = [], bestCount = 0;
+  for (const sn of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { defval: null });
+    const hasKey = rows[0] && (rows[0]['TIPO SERVIÇO 2'] || rows[0][' Tipo de Serviço'] || rows[0]['Tipo TdC'] || rows[0]['Resultado2']);
+    if (hasKey && rows.length > bestCount) { best = rows; bestCount = rows.length; }
+  }
+  return best;
+}
+
+// ============================================================
+// UTILS
+// ============================================================
+function countByTipo(rows, getter) {
+  const c = {}; TIPOS.forEach(t => c[t] = 0);
+  rows.forEach(r => { const t = (getter(r)||'').trim(); if (c[t] !== undefined) c[t]++; });
+  return c;
+}
+function sum(obj) { return Object.values(obj).reduce((a,b)=>a+b,0); }
+function pct(a, b) { return b > 0 ? ((a/b)*100).toFixed(1) : '0.0'; }
+
+function kpiHTML(label, value, sub, cls) {
+  return `<div class="kpi ${cls}"><div class="kpi-label">${label}</div><div class="kpi-value">${typeof value === 'number' ? value.toLocaleString('pt-BR') : value}</div><div class="kpi-sub">${sub}</div></div>`;
+}
+
+function setStatus(id, msg, type) {
+  const el = document.getElementById(id);
+  el.innerHTML = `<span class="status-msg ${type}">${msg}</span>`;
+}
+
+function makeDonut(id, data, labels, colors) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#161b22', borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { color: '#7d8590', font: { size: 11 }, padding: 8, boxWidth: 10 } } } }
+  });
+}
+function makePie(id, labels, data, colors) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), {
+    type: 'pie',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderColor: '#161b22', borderWidth: 2 }] },
+    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { position: 'bottom', labels: { color: '#7d8590', font: { size: 11 }, padding: 8, boxWidth: 10 } } } }
+  });
+}
+function makeBar(id, labels, data, colors) {
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  charts[id] = new Chart(ctx.getContext('2d'), {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 4 }] },
+    options: { responsive: true, maintainAspectRatio: true, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#7d8590', font: { size: 10 } }, grid: { color: '#30363d' } }, y: { ticks: { color: '#7d8590' }, grid: { color: '#30363d' } } } }
+  });
+}
+</script>
+</body>
+</html>
