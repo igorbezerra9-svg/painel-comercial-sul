@@ -237,9 +237,10 @@ let filesLoaded = { carteira: null, execucao: null };
 // INIT
 // ============================================================
 window.onload = () => {
-  // data padrão = ontem
+  // data padrão = ontem (fuso local)
   const d = new Date(); d.setDate(d.getDate()-1);
-  document.getElementById('upload-date').value = d.toISOString().split('T')[0];
+  const yyyy = d.getFullYear(), mm = String(d.getMonth()+1).padStart(2,'0'), dd2 = String(d.getDate()).padStart(2,'0');
+  document.getElementById('upload-date').value = `${yyyy}-${mm}-${dd2}`;
   document.getElementById('upload-date').addEventListener('change', checkBtn);
   carregarDados();
 };
@@ -419,6 +420,13 @@ function buildPainel() {
       <div class="chart-card"><h3>% de risco por tipo</h3><table class="bt" id="tb-venc"></table></div>
     </div>
 
+    <div class="section-label">🎯 Das que venciam — foram executadas?</div>
+    <div class="kpi-grid" id="k-ans-cruz"></div>
+    <div class="charts-row" style="margin-top:10px">
+      <div class="chart-card"><h3>Atendimento ANS por tipo</h3><canvas id="ch-ans-cruz"></canvas></div>
+      <div class="chart-card"><h3>Detalhamento por tipo</h3><table class="bt" id="tb-ans-cruz"></table></div>
+    </div>
+
     <div class="section-label">⚡ Execução</div>
     <div class="kpi-grid" id="k-exec"></div>
     <div class="charts-row three" style="margin-top:10px">
@@ -477,6 +485,76 @@ function buildPainel() {
       const p = pct(cVenc[t],cCart[t]);
       const cl = p>20?'lt':p>10?'wa':'ok';
       return `<tr><td><span class="dot" style="background:${CORES[t]}"></span>${t}</td><td>${cVenc[t]}</td><td class="${cl}">${p}%</td></tr>`;
+    }).join('');
+
+  // ---- CRUZAMENTO ANS: vencendo x executadas ----
+  // Pega os números de serviço que venciam
+  const nsVencendo = new Set(vencendo.map(r => r.numero_servico).filter(Boolean));
+  // Quais dessas aparecem na execução do mesmo dia como PRODUTIVO
+  const execProdNs = new Set(execDia.filter(r=>r.resultado==='PRODUTIVO').map(r=>r.numero_servico).filter(Boolean));
+  const execImprodNs = new Set(execDia.filter(r=>r.resultado==='IMPRODUTIVO').map(r=>r.numero_servico).filter(Boolean));
+
+  // Por tipo
+  const ansCruz = {};
+  TIPOS.forEach(t => {
+    const vencT = vencendo.filter(r=>r.tipo_servico===t);
+    const execProdT = vencT.filter(r=>execProdNs.has(r.numero_servico)).length;
+    const execImprodT = vencT.filter(r=>execImprodNs.has(r.numero_servico)).length;
+    const naoExecT = vencT.length - execProdT - execImprodT;
+    ansCruz[t] = { total: vencT.length, produtivo: execProdT, improdutivo: execImprodT, naoExec: naoExecT };
+  });
+
+  const totalVencCruz = tVenc;
+  const totalExecProdCruz = TIPOS.reduce((a,t)=>a+ansCruz[t].produtivo,0);
+  const totalExecImprodCruz = TIPOS.reduce((a,t)=>a+ansCruz[t].improdutivo,0);
+  const totalNaoExec = TIPOS.reduce((a,t)=>a+ansCruz[t].naoExec,0);
+  const taxaAns = pct(totalExecProdCruz, totalVencCruz);
+
+  document.getElementById('k-ans-cruz').innerHTML =
+    kpi('Venciam hoje', totalVencCruz, 'ordens com ANS vencido', 'rd') +
+    kpi('Executadas produtivo', totalExecProdCruz, pct(totalExecProdCruz,totalVencCruz)+'% das que venciam', 'gr') +
+    kpi('Executadas improdutivo', totalExecImprodCruz, pct(totalExecImprodCruz,totalVencCruz)+'%', '') +
+    kpi('Não executadas', totalNaoExec, pct(totalNaoExec,totalVencCruz)+'% — risco ANS', 'rd') +
+    kpi('Taxa atend. ANS', totalVencCruz>0?taxaAns+'%':'—', 'produtivas/vencendo', taxaAns>=80?'gr':taxaAns>=60?'':'rd');
+
+  // Gráfico empilhado: produtivo / improdutivo / não exec por tipo
+  const elCruz = document.getElementById('ch-ans-cruz');
+  if (elCruz) {
+    charts['ch-ans-cruz'] = new Chart(elCruz.getContext('2d'), {
+      type:'bar',
+      data:{
+        labels: TIPOS.map(t=>t.replace('/Recortes','').replace(' Nova','')),
+        datasets:[
+          {label:'Produtivo', data:TIPOS.map(t=>ansCruz[t].produtivo), backgroundColor:'#3fb950', borderRadius:3},
+          {label:'Improdutivo', data:TIPOS.map(t=>ansCruz[t].improdutivo), backgroundColor:'#f0a500', borderRadius:3},
+          {label:'Não executado', data:TIPOS.map(t=>ansCruz[t].naoExec), backgroundColor:'#f85149', borderRadius:3},
+        ]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:true,
+        plugins:{legend:{labels:{color:'#7d8590',font:{size:11}}}},
+        scales:{
+          x:{ticks:{color:'#7d8590',font:{size:10}},grid:{color:'#30363d'},stacked:true},
+          y:{ticks:{color:'#7d8590'},grid:{color:'#30363d'},stacked:true,beginAtZero:true}
+        }
+      }
+    });
+  }
+
+  document.getElementById('tb-ans-cruz').innerHTML =
+    '<tr><th>Tipo</th><th>Venciam</th><th>Prod.</th><th>Improd.</th><th>Não exec.</th><th>ANS %</th></tr>' +
+    TIPOS.map(t => {
+      const a = ansCruz[t];
+      const ans = pct(a.produtivo, a.total);
+      const cl = a.total===0?'':ans>=80?'ok':ans>=60?'wa':'lt';
+      return `<tr>
+        <td><span class="dot" style="background:${CORES[t]}"></span>${t}</td>
+        <td>${a.total}</td>
+        <td style="color:var(--green)">${a.produtivo}</td>
+        <td style="color:var(--orange)">${a.improdutivo}</td>
+        <td style="color:var(--red)">${a.naoExec}</td>
+        <td class="${cl}">${a.total>0?ans+'%':'—'}</td>
+      </tr>`;
     }).join('');
 
   // ---- EXECUÇÃO ----
