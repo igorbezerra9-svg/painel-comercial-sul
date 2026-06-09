@@ -106,7 +106,16 @@ body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,san
   <div class="nav-tab active" onclick="showPage('painel',this)">Painel</div>
   <div class="nav-tab" onclick="showPage('upload',this)">Upload</div>
   <div class="nav-tab" onclick="showPage('historico',this)">Histórico</div>
+  <div class="nav-tab" onclick="showPage('gerencial',this)">Gerencial</div>
 </nav>
+
+<!-- GERENCIAL -->
+<div class="page" id="page-gerencial">
+  <h2 style="font-size:18px;font-weight:700;margin-bottom:20px;">Painel Gerencial</h2>
+  <div id="gerencial-content">
+    <div class="empty"><div style="font-size:36px;">📊</div><p>Carregando…</p></div>
+  </div>
+</div>
 
 <!-- UPLOAD -->
 <div class="page" id="page-upload">
@@ -244,6 +253,7 @@ function showPage(name, tab) {
   document.getElementById('page-'+name).classList.add('active');
   tab.classList.add('active');
   if (name === 'historico') buildHistorico();
+  if (name === 'gerencial') buildGerencial();
 }
 
 // ============================================================
@@ -428,9 +438,9 @@ function buildPainel() {
   const ativas = cartDia; // já filtrado no upload
   const emCampo = cartDia.filter(r => isEmCampo(r.estado));
 
-  // Vencendo: prazo_ans_legal <= hoje
+  // Vencendo: EM CAMPO (enviado/designado/em execução) E prazo ANS <= hoje
   const hoje = new Date(); hoje.setHours(0,0,0,0);
-  const vencendo = cartDia.filter(r => {
+  const vencendo = emCampo.filter(r => {
     if (!r.prazo_ans_legal) return false;
     const d = parseDate(r.prazo_ans_legal);
     return d && d <= hoje;
@@ -653,6 +663,143 @@ function mkBar(id, labels, data, colors) {
     data:{labels,datasets:[{data,backgroundColor:colors,borderRadius:4}]},
     options:{responsive:true,maintainAspectRatio:true,plugins:{legend:{display:false}},
       scales:{x:{ticks:{color:'#7d8590',font:{size:10}},grid:{color:'#30363d'}},y:{ticks:{color:'#7d8590'},grid:{color:'#30363d'}}}}
+  });
+}
+
+// ============================================================
+// PAINEL GERENCIAL
+// ============================================================
+function buildGerencial() {
+  if (!allCart.length && !allExec.length) { carregarDados().then(()=>_buildGer()); return; }
+  _buildGer();
+}
+
+function _buildGer() {
+  const dates = [...new Set([
+    ...allCart.map(r=>r.data_upload),
+    ...allExec.map(r=>r.data_upload)
+  ])].filter(Boolean).sort();
+
+  if (!dates.length) {
+    document.getElementById('gerencial-content').innerHTML =
+      '<div class="empty"><div style="font-size:36px;">📤</div><p>Sem dados. Faça upload na aba <strong>Upload</strong>.</p></div>';
+    return;
+  }
+
+  const serie = dates.map(d => {
+    const cart = allCart.filter(r=>String(r.data_upload)===String(d));
+    const exec = allExec.filter(r=>String(r.data_upload)===String(d));
+    const dRef = new Date(d); dRef.setHours(23,59,59,0);
+    const emCampo = cart.filter(r=>isEmCampo(r.estado));
+    const venc = emCampo.filter(r=>{ const dd=parseDate(r.prazo_ans_legal); return dd&&dd<=dRef; });
+    const prod = exec.filter(r=>r.resultado==='PRODUTIVO');
+    const improd = exec.filter(r=>r.resultado==='IMPRODUTIVO');
+    return {
+      d, label: fmtDate(d),
+      campo: countT(emCampo, r=>r.tipo_servico), campoTotal: emCampo.length,
+      carteira: countT(cart, r=>r.tipo_servico), carteiraTotal: cart.length,
+      vencendo: countT(venc, r=>r.tipo_servico), vencendoTotal: venc.length,
+      prod: countT(prod, r=>r.tipo_servico), prodTotal: prod.length,
+      improd: countT(improd, r=>r.tipo_servico), improdTotal: improd.length,
+      execTotal: exec.length,
+    };
+  });
+
+  const labels = serie.map(s=>s.label);
+
+  document.getElementById('gerencial-content').innerHTML = `
+    <div style="font-size:12px;color:var(--muted);margin-bottom:20px;">
+      ${dates.length} dia(s) com dados — <strong style="color:var(--text)">${fmtDate(dates[0])}</strong> até <strong style="color:var(--text)">${fmtDate(dates[dates.length-1])}</strong>
+    </div>
+
+    <div class="section-label">📋 Serviços em campo — evolução diária</div>
+    <div class="chart-card" style="margin-bottom:12px;"><h3>Total em campo por dia</h3><canvas id="g-campo-total" style="max-height:200px;"></canvas></div>
+    <div class="charts-row" style="margin-bottom:12px;">
+      <div class="chart-card"><h3>Cortes/Recortes em campo</h3><canvas id="g-campo-corte" style="max-height:160px;"></canvas></div>
+      <div class="chart-card"><h3>Religação em campo</h3><canvas id="g-campo-relig" style="max-height:160px;"></canvas></div>
+    </div>
+    <div class="charts-row" style="margin-bottom:12px;">
+      <div class="chart-card"><h3>Ligação Nova em campo</h3><canvas id="g-campo-ln" style="max-height:160px;"></canvas></div>
+      <div class="chart-card"><h3>Normalização em campo</h3><canvas id="g-campo-norm" style="max-height:160px;"></canvas></div>
+    </div>
+
+    <div class="section-label">⏰ Vencendo (ANS) — evolução diária</div>
+    <div class="chart-card" style="margin-bottom:12px;"><h3>Total vencendo por dia</h3><canvas id="g-venc-total" style="max-height:200px;"></canvas></div>
+
+    <div class="section-label">⚡ Executados — evolução diária</div>
+    <div class="chart-card" style="margin-bottom:12px;"><h3>Produtivos × Improdutivos por dia</h3><canvas id="g-exec-total" style="max-height:200px;"></canvas></div>
+    <div class="charts-row" style="margin-bottom:12px;">
+      <div class="chart-card"><h3>Produtivos Cortes/Recortes</h3><canvas id="g-prod-corte" style="max-height:160px;"></canvas></div>
+      <div class="chart-card"><h3>Produtivos Religação</h3><canvas id="g-prod-relig" style="max-height:160px;"></canvas></div>
+    </div>
+    <div class="charts-row" style="margin-bottom:12px;">
+      <div class="chart-card"><h3>Produtivos Ligação Nova</h3><canvas id="g-prod-ln" style="max-height:160px;"></canvas></div>
+      <div class="chart-card"><h3>Produtivos Normalização</h3><canvas id="g-prod-norm" style="max-height:160px;"></canvas></div>
+    </div>
+
+    <div class="section-label">📊 Tabela consolidada</div>
+    <div class="chart-card">
+      <table class="ht" style="font-size:12px;">
+        <tr>
+          <th>Data</th><th>Campo</th><th>Corte</th><th>Relig.</th><th>L.Nova</th><th>Norm.</th>
+          <th>Vencendo</th><th>Prod.</th><th>Improd.</th><th>Efic.</th>
+        </tr>
+        ${serie.slice().reverse().map(s => {
+          const ef = s.execTotal > 0 ? pct(s.prodTotal,s.execTotal) : null;
+          const cls = ef!==null?(ef>=80?'ok':ef>=60?'wa':'lt'):'';
+          return `<tr>
+            <td style="color:var(--blue);cursor:pointer" onclick="selDate('${s.d}');showPage('painel',document.querySelectorAll('.nav-tab')[0])">${s.d}</td>
+            <td style="color:var(--accent)">${s.campoTotal}</td>
+            <td>${s.campo['Cortes/Recortes']||0}</td>
+            <td>${s.campo['Religação']||0}</td>
+            <td>${s.campo['Ligação Nova']||0}</td>
+            <td>${s.campo['Normalização']||0}</td>
+            <td class="${s.vencendoTotal>0?'wa':'ok'}">${s.vencendoTotal}</td>
+            <td style="color:var(--green)">${s.prodTotal}</td>
+            <td style="color:var(--red)">${s.improdTotal}</td>
+            <td class="${cls}">${ef!==null?ef+'%':'—'}</td>
+          </tr>`;
+        }).join('')}
+      </table>
+    </div>
+  `;
+
+  mkLine('g-campo-total', labels, serie.map(s=>s.campoTotal), 'Total em campo', '#f0a500');
+  mkLine('g-campo-corte', labels, serie.map(s=>s.campo['Cortes/Recortes']||0), 'Cortes', '#f85149');
+  mkLine('g-campo-relig', labels, serie.map(s=>s.campo['Religação']||0), 'Religação', '#3fb950');
+  mkLine('g-campo-ln',    labels, serie.map(s=>s.campo['Ligação Nova']||0), 'Lig. Nova', '#1f6feb');
+  mkLine('g-campo-norm',  labels, serie.map(s=>s.campo['Normalização']||0), 'Normalização', '#bc8cff');
+  mkLine('g-venc-total',  labels, serie.map(s=>s.vencendoTotal), 'Vencendo', '#f85149');
+  mkLine('g-prod-corte',  labels, serie.map(s=>s.prod['Cortes/Recortes']||0), 'Produtivos Cortes', '#f85149');
+  mkLine('g-prod-relig',  labels, serie.map(s=>s.prod['Religação']||0), 'Produtivos Religação', '#3fb950');
+  mkLine('g-prod-ln',     labels, serie.map(s=>s.prod['Ligação Nova']||0), 'Produtivos L.Nova', '#1f6feb');
+  mkLine('g-prod-norm',   labels, serie.map(s=>s.prod['Normalização']||0), 'Produtivos Norm.', '#bc8cff');
+
+  const el = document.getElementById('g-exec-total');
+  if (el) {
+    charts['g-exec-total'] = new Chart(el.getContext('2d'), {
+      type:'bar',
+      data:{ labels, datasets:[
+        {label:'Produtivos', data:serie.map(s=>s.prodTotal), backgroundColor:'#3fb950', borderRadius:3},
+        {label:'Improdutivos', data:serie.map(s=>s.improdTotal), backgroundColor:'#f85149', borderRadius:3}
+      ]},
+      options:{ responsive:true, maintainAspectRatio:true,
+        plugins:{legend:{labels:{color:'#7d8590'}}},
+        scales:{ x:{ticks:{color:'#7d8590',font:{size:10}},grid:{color:'#30363d'}},
+                 y:{ticks:{color:'#7d8590'},grid:{color:'#30363d'},beginAtZero:true} } }
+    });
+  }
+}
+
+function mkLine(id, labels, data, label, color) {
+  const el = document.getElementById(id); if (!el) return;
+  charts[id] = new Chart(el.getContext('2d'), {
+    type:'line',
+    data:{labels, datasets:[{label, data, borderColor:color, backgroundColor:color+'20', tension:.3, fill:true, pointRadius:3}]},
+    options:{ responsive:true, maintainAspectRatio:true,
+      plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{color:'#7d8590',font:{size:10}},grid:{color:'#30363d'}},
+               y:{ticks:{color:'#7d8590'},grid:{color:'#30363d'},beginAtZero:true} } }
   });
 }
 </script>
