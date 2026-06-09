@@ -487,20 +487,39 @@ function buildPainel() {
       return `<tr><td><span class="dot" style="background:${CORES[t]}"></span>${t}</td><td>${cVenc[t]}</td><td class="${cl}">${p}%</td></tr>`;
     }).join('');
 
-  // ---- DESPACHO DAS QUE VENCIAM ----
+  // ---- DAS QUE VENCIAM: cruzamento por Código TdC ----
   const prod   = execDia.filter(r=>r.resultado==='PRODUTIVO');
   const improd = execDia.filter(r=>r.resultado==='IMPRODUTIVO');
   const dev    = execDia.filter(r=>r.resultado==='DEVOLVIDO');
-  const cProdV = countT(prod,   r=>r.tipo_servico);
-  const cImpV  = countT(improd, r=>r.tipo_servico);
-  const cDevV  = countT(dev,    r=>r.tipo_servico);
+
+  // Sets de código TdC por resultado
+  const codProd   = new Set(prod.map(r=>r.codigo_tdc).filter(Boolean));
+  const codImprod = new Set(improd.map(r=>r.codigo_tdc).filter(Boolean));
+  const codDev    = new Set(dev.map(r=>r.codigo_tdc).filter(Boolean));
+
+  // Cruzar com as que venciam por tipo
+  const cruz = {};
+  TIPOS.forEach(t => {
+    const vT = vencendo.filter(r=>r.tipo_servico===t);
+    const p  = vT.filter(r=>codProd.has(r.codigo_tdc)).length;
+    const im = vT.filter(r=>codImprod.has(r.codigo_tdc)).length;
+    const dv = vT.filter(r=>codDev.has(r.codigo_tdc)).length;
+    const nt = vT.length - p - im - dv;
+    cruz[t] = { total:vT.length, prod:p, improd:im, dev:dv, naoTocado:nt };
+  });
+
+  const cTot   = TIPOS.reduce((a,t)=>a+cruz[t].total,0);
+  const cProdC = TIPOS.reduce((a,t)=>a+cruz[t].prod,0);
+  const cImpC  = TIPOS.reduce((a,t)=>a+cruz[t].improd,0);
+  const cDevC  = TIPOS.reduce((a,t)=>a+cruz[t].dev,0);
+  const cNtC   = TIPOS.reduce((a,t)=>a+cruz[t].naoTocado,0);
 
   document.getElementById('k-ans-cruz').innerHTML =
-    kpi('Venciam hoje', tVenc, 'ANS em risco', 'rd') +
-    kpi('Executados prod.', prod.length, 'no dia', 'gr') +
-    kpi('Executados improd.', improd.length, 'no dia', '') +
-    kpi('Devolvidos', dev.length, 'FJL no dia', '') +
-    kpi('Saldo em aberto', Math.max(0,tVenc-prod.length), 'estimativa', tVenc-prod.length>0?'rd':'gr');
+    kpi('Venciam hoje', cTot, 'ANS em risco', 'rd') +
+    kpi('Executadas prod.', cProdC, pct(cProdC,cTot)+'% das que venciam', 'gr') +
+    kpi('Executadas improd.', cImpC, pct(cImpC,cTot)+'%', '') +
+    kpi('Devolvidas FJL', cDevC, pct(cDevC,cTot)+'%', '') +
+    kpi('Não despachadas', cNtC, pct(cNtC,cTot)+'% — risco real', cNtC>0?'rd':'gr');
 
   const elCruz = document.getElementById('ch-ans-cruz');
   if (elCruz) {
@@ -509,32 +528,39 @@ function buildPainel() {
       data:{
         labels: TIPOS.map(t=>t.replace('/Recortes','').replace(' Nova','')),
         datasets:[
-          {label:'Vencendo',    data:TIPOS.map(t=>cVenc[t]),  backgroundColor:'#f85149', borderRadius:3},
-          {label:'Produtivo',   data:TIPOS.map(t=>cProdV[t]), backgroundColor:'#3fb950', borderRadius:3},
-          {label:'Improdutivo', data:TIPOS.map(t=>cImpV[t]),  backgroundColor:'#f0a500', borderRadius:3},
-          {label:'Devolvido',   data:TIPOS.map(t=>cDevV[t]),  backgroundColor:'#7d8590', borderRadius:3},
+          {label:'Produtivo',      data:TIPOS.map(t=>cruz[t].prod),       backgroundColor:'#3fb950', borderRadius:3},
+          {label:'Improdutivo',    data:TIPOS.map(t=>cruz[t].improd),     backgroundColor:'#f0a500', borderRadius:3},
+          {label:'Devolvido FJL',  data:TIPOS.map(t=>cruz[t].dev),        backgroundColor:'#7d8590', borderRadius:3},
+          {label:'Não despachado', data:TIPOS.map(t=>cruz[t].naoTocado),  backgroundColor:'#f85149', borderRadius:3},
         ]
       },
       options:{
         responsive:true, maintainAspectRatio:true,
         plugins:{legend:{labels:{color:'#7d8590',font:{size:11}}}},
         scales:{
-          x:{ticks:{color:'#7d8590',font:{size:10}},grid:{color:'#30363d'}},
-          y:{ticks:{color:'#7d8590'},grid:{color:'#30363d'},beginAtZero:true}
+          x:{ticks:{color:'#7d8590',font:{size:10}},grid:{color:'#30363d'},stacked:true},
+          y:{ticks:{color:'#7d8590'},grid:{color:'#30363d'},beginAtZero:true,stacked:true}
         }
       }
     });
   }
 
   document.getElementById('tb-ans-cruz').innerHTML =
-    '<tr><th>Tipo</th><th>Vencendo</th><th>Prod.</th><th>Improd.</th><th>Dev.</th></tr>' +
-    TIPOS.map(t => `<tr>
-      <td><span class="dot" style="background:${CORES[t]}"></span>${t}</td>
-      <td style="color:var(--red)">${cVenc[t]}</td>
-      <td style="color:var(--green)">${cProdV[t]}</td>
-      <td style="color:var(--orange)">${cImpV[t]}</td>
-      <td style="color:var(--muted)">${cDevV[t]}</td>
-    </tr>`).join('');
+    '<tr><th>Tipo</th><th>Venciam</th><th>Prod.</th><th>Improd.</th><th>Dev.</th><th>Não desp.</th><th>ANS %</th></tr>' +
+    TIPOS.map(t => {
+      const c = cruz[t];
+      const ans = pct(c.prod, c.total);
+      const cl = c.total===0?'':ans>=80?'ok':ans>=60?'wa':'lt';
+      return `<tr>
+        <td><span class="dot" style="background:${CORES[t]}"></span>${t}</td>
+        <td>${c.total}</td>
+        <td style="color:var(--green)">${c.prod}</td>
+        <td style="color:var(--orange)">${c.improd}</td>
+        <td style="color:var(--muted)">${c.dev}</td>
+        <td style="color:var(--red)">${c.naoTocado}</td>
+        <td class="${cl}">${c.total>0?ans+'%':'—'}</td>
+      </tr>`;
+    }).join('');
 
   // ---- EXECUÇÃO ----
   const cProd = countT(prod, r=>r.tipo_servico);
