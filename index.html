@@ -326,11 +326,14 @@ async function enviarDados() {
 }
 
 async function sendChunked(action, data, uploadDate) {
-  const CHUNK = 400;
+  const CHUNK = 500;
+  const totalChunks = Math.ceil(data.length / CHUNK);
   for (let i = 0; i < data.length; i += CHUNK) {
+    const chunkIndex = Math.floor(i / CHUNK);
+    setStatus('upload-status', `Enviando ${Math.min(i+CHUNK, data.length)}/${data.length}…`, 'info');
     const r = await fetch(APPS_URL, {
       method:'POST',
-      body: JSON.stringify({ action, data: data.slice(i,i+CHUNK), uploadDate }),
+      body: JSON.stringify({ action, data: data.slice(i,i+CHUNK), uploadDate, chunkIndex, totalChunks }),
       headers: { 'Content-Type': 'text/plain' }
     });
     const j = await r.json();
